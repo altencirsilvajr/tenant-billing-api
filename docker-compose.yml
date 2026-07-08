@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: tenant-billing-postgres
+    environment:
+      POSTGRES_DB: tenant_billing
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - tenant_billing_postgres_data:/var/lib/postgresql/data
+
+volumes:
+  tenant_billing_postgres_data:
