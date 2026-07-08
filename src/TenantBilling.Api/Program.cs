@@ -1,8 +1,20 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TenantBilling.Api.Endpoints;
+using TenantBilling.Api.ProblemDetails;
+using TenantBilling.Api.Tenancy;
 using TenantBilling.Application;
 using TenantBilling.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(
+    options =>
+    {
+        options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+    });
 builder.Services
     .AddProblemDetails()
     .AddApplication()
@@ -11,7 +23,13 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(errorApp => errorApp.Run(ApiExceptionHandler.HandleAsync));
+app.UseMiddleware<TenantRequestContextMiddleware>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
 
 app.MapGet(
         "/",
@@ -32,6 +50,11 @@ app.MapGet(
                 status = "ok"
             }))
     .WithName("GetHealth");
+
+var api = app.MapGroup("/api");
+api.MapTenantEndpoints();
+api.MapPlanEndpoints();
+api.MapSubscriptionEndpoints();
 
 app.Run();
 
