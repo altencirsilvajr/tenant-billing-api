@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TenantBilling.ApiTests.Infrastructure;
+using TenantBilling.Infrastructure.Persistence;
 
 namespace TenantBilling.ApiTests;
 
@@ -13,7 +16,10 @@ public sealed class TenantBillingFlowTests
         using var client = factory.CreateClient();
 
         var tenant = await CreateTenantAsync(client, "Acme", "acme");
+        Assert.Equal(1, await GetAuditLogCountAsync(factory));
+
         var plan = await CreatePlanAsync(client, "starter", "Starter", 49.9m, "BRL");
+        Assert.Equal(2, await GetAuditLogCountAsync(factory));
 
         using var createUserRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -31,6 +37,7 @@ public sealed class TenantBillingFlowTests
 
         var createUserResponse = await client.SendAsync(createUserRequest);
         createUserResponse.EnsureSuccessStatusCode();
+        Assert.Equal(3, await GetAuditLogCountAsync(factory));
 
         using var subscribeRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -46,6 +53,7 @@ public sealed class TenantBillingFlowTests
 
         var subscribeResponse = await client.SendAsync(subscribeRequest);
         subscribeResponse.EnsureSuccessStatusCode();
+        Assert.Equal(4, await GetAuditLogCountAsync(factory));
 
         using var getSubscriptionRequest = new HttpRequestMessage(
             HttpMethod.Get,
@@ -61,6 +69,17 @@ public sealed class TenantBillingFlowTests
         Assert.Equal(tenant.TenantId, subscription.TenantId);
         Assert.Equal(plan.BillingPlanId, subscription.BillingPlanId);
         Assert.Equal("STARTER", subscription.PlanCode);
+
+        var auditEvents = await GetAuditEventTypesAsync(factory);
+
+        Assert.Equal(
+            [
+                "tenant.created",
+                "billing-plan.created",
+                "tenant-user.created",
+                "tenant.subscription-started"
+            ],
+            auditEvents);
     }
 
     [Fact]
@@ -129,6 +148,25 @@ public sealed class TenantBillingFlowTests
         response.EnsureSuccessStatusCode();
 
         return (await response.Content.ReadFromJsonAsync<CreateBillingPlanResponse>())!;
+    }
+
+    private static async Task<int> GetAuditLogCountAsync(TenantBillingApiFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<TenantBillingDbContext>();
+
+        return await dbContext.AuditLogEntries.CountAsync();
+    }
+
+    private static async Task<string[]> GetAuditEventTypesAsync(TenantBillingApiFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<TenantBillingDbContext>();
+
+        return await dbContext.AuditLogEntries
+            .OrderBy(entry => entry.Id)
+            .Select(entry => entry.EventType)
+            .ToArrayAsync();
     }
 
     public sealed record CreateTenantResponse(Guid TenantId, string Name, string Slug);
