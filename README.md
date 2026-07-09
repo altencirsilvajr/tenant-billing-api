@@ -151,6 +151,11 @@ PROJECT_VISION.md
 README.md
 ```
 
+## Guia de Estudo
+
+- `docs/study-guide.md`
+- `docs/runtime-smoke-2026-07-09.md`
+
 ## Status
 
 Fluxo vertical entregue, testes verdes e historico guiado por commit history.
