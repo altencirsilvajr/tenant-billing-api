@@ -9,6 +9,7 @@ um SaaS gigante.
 
 - .NET 9 / `net9.0`
 - ASP.NET Core Minimal APIs
+- Blazor local-only para estudo visual do fluxo
 - EF Core
 - PostgreSQL
 - xUnit
@@ -54,6 +55,17 @@ um SaaS gigante.
 
 Endpoints tenant-scoped exigem o header `X-Tenant-Id` com o mesmo `tenantId` da rota.
 
+## Laboratorio Visual
+
+Existe uma area Blazor local para estudo em runtime:
+
+```text
+/lab
+```
+
+Ela nao muda o objetivo original do projeto nem o transforma em front publico. Ela existe para
+ajudar a visualizar as chamadas reais do fluxo e os payloads devolvidos pela API.
+
 ## Como Rodar
 
 Suba o PostgreSQL local:
@@ -78,7 +90,13 @@ dotnet run --project src/TenantBilling.Api/TenantBilling.Api.csproj
 OpenAPI em desenvolvimento:
 
 ```text
-http://localhost:5000/openapi/v1.json
+http://localhost:5066/openapi/v1.json
+```
+
+Laboratorio visual:
+
+```text
+http://localhost:5066/lab
 ```
 
 ## Como Testar
@@ -92,25 +110,25 @@ dotnet test TenantBillingApi.sln
 Criar tenant:
 
 ```powershell
-$tenant = Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/tenants -ContentType 'application/json' -Body '{"name":"Acme","slug":"acme"}'
+$tenant = Invoke-RestMethod -Method Post -Uri http://localhost:5066/api/tenants -ContentType 'application/json' -Body '{"name":"Acme","slug":"acme"}'
 ```
 
 Criar plano:
 
 ```powershell
-$plan = Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/plans -ContentType 'application/json' -Body '{"code":"starter","name":"Starter","monthlyAmount":49.90,"currency":"BRL"}'
+$plan = Invoke-RestMethod -Method Post -Uri http://localhost:5066/api/plans -ContentType 'application/json' -Body '{"code":"starter","name":"Starter","monthlyAmount":49.90,"currency":"BRL"}'
 ```
 
 Criar usuario dentro do tenant:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:5000/api/tenants/$($tenant.tenantId)/users" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body '{"email":"owner@acme.io","displayName":"Acme Owner","role":"owner"}'
+Invoke-RestMethod -Method Post -Uri "http://localhost:5066/api/tenants/$($tenant.tenantId)/users" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body '{"email":"owner@acme.io","displayName":"Acme Owner","role":"owner"}'
 ```
 
 Assinar plano:
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:5000/api/tenants/$($tenant.tenantId)/subscriptions" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body "{`"billingPlanId`":`"$($plan.billingPlanId)`"}"
+Invoke-RestMethod -Method Post -Uri "http://localhost:5066/api/tenants/$($tenant.tenantId)/subscriptions" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body "{`"billingPlanId`":`"$($plan.billingPlanId)`"}"
 ```
 
 ## Estrutura Planejada

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TenantBilling.Api.Components;
 using TenantBilling.Api.Endpoints;
 using TenantBilling.Api.ProblemDetails;
 using TenantBilling.Api.Tenancy;
@@ -8,6 +9,8 @@ using TenantBilling.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
 builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(
     options =>
@@ -25,6 +28,9 @@ var app = builder.Build();
 
 app.UseExceptionHandler(errorApp => errorApp.Run(ApiExceptionHandler.HandleAsync));
 app.UseMiddleware<TenantRequestContextMiddleware>();
+
+app.UseStaticFiles();
+app.UseAntiforgery();
 
 if (app.Environment.IsDevelopment())
 {
@@ -55,6 +61,8 @@ var api = app.MapGroup("/api");
 api.MapTenantEndpoints();
 api.MapPlanEndpoints();
 api.MapSubscriptionEndpoints();
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
 
 app.Run();
 

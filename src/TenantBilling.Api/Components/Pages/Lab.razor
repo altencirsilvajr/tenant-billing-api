@@ -1,0 +1,337 @@
+@page "/lab"
+@rendermode InteractiveServer
+@inject NavigationManager Navigation
+
+<PageTitle>Flow Lab</PageTitle>
+
+<section class="page-header">
+    <p class="eyebrow">Flow Lab</p>
+    <h1>Executar o fluxo do tenant billing visualmente</h1>
+    <p class="hero-copy">
+        Preencha os dados e rode cada etapa. A tela chama as rotas reais do projeto e mostra o
+        payload de resposta para voce estudar o comportamento.
+    </p>
+    <button class="secondary-button" @onclick="RunFullFlowAsync" disabled="@isBusy">Rodar fluxo completo</button>
+</section>
+
+<div class="lab-grid">
+    <section class="form-card">
+        <h2>Entradas</h2>
+
+        <div class="field-grid">
+            <label>
+                <span>Tenant Name</span>
+                <input @bind="tenantName" />
+            </label>
+
+            <label>
+                <span>Tenant Slug</span>
+                <input @bind="tenantSlug" />
+            </label>
+
+            <label>
+                <span>Plan Code</span>
+                <input @bind="planCode" />
+            </label>
+
+            <label>
+                <span>Plan Name</span>
+                <input @bind="planName" />
+            </label>
+
+            <label>
+                <span>Monthly Amount</span>
+                <input type="number" step="0.01" @bind="monthlyAmount" />
+            </label>
+
+            <label>
+                <span>Currency</span>
+                <input @bind="currency" />
+            </label>
+
+            <label>
+                <span>User Email</span>
+                <input @bind="userEmail" />
+            </label>
+
+            <label>
+                <span>Display Name</span>
+                <input @bind="displayName" />
+            </label>
+        </div>
+
+        <div class="action-list">
+            <button class="primary-button" @onclick="CreateTenantAsync" disabled="@isBusy">1. Criar tenant</button>
+            <button class="primary-button" @onclick="CreatePlanAsync" disabled="@isBusy">2. Criar plano</button>
+            <button class="primary-button" @onclick="CreateTenantUserAsync" disabled="@isBusy">3. Criar usuario</button>
+            <button class="primary-button" @onclick="SubscribeTenantAsync" disabled="@isBusy">4. Assinar plano</button>
+            <button class="primary-button" @onclick="GetCurrentSubscriptionAsync" disabled="@isBusy">5. Consultar assinatura</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="error-card">
+                <strong>Erro</strong>
+                <p>@errorMessage</p>
+            </div>
+        }
+    </section>
+
+    <section class="timeline-card">
+        <h2>Estado atual</h2>
+
+        <div class="state-strip">
+            <span>Tenant Id: <strong>@(tenantId?.ToString() ?? "-")</strong></span>
+            <span>Plan Id: <strong>@(billingPlanId?.ToString() ?? "-")</strong></span>
+            <span>Subscription Id: <strong>@(subscriptionId?.ToString() ?? "-")</strong></span>
+        </div>
+
+        <div class="response-stack">
+            @foreach (var response in responses)
+            {
+                <article class="response-card">
+                    <header>
+                        <h3>@response.Step</h3>
+                        <span>@response.StatusCode</span>
+                    </header>
+                    <pre>@response.Body</pre>
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@code
+{
+    private string tenantName = "Acme Visual";
+    private string tenantSlug = "acme-visual";
+    private string planCode = "starter-visual";
+    private string planName = "Starter Visual";
+    private decimal monthlyAmount = 49.90m;
+    private string currency = "BRL";
+    private string userEmail = "owner@acme-visual.io";
+    private string displayName = "Acme Visual Owner";
+    private Guid? tenantId;
+    private Guid? billingPlanId;
+    private Guid? subscriptionId;
+    private bool isBusy;
+    private string? errorMessage;
+    private readonly List<StepResponse> responses = [];
+
+    private async Task RunFullFlowAsync()
+    {
+        responses.Clear();
+        errorMessage = null;
+        tenantId = null;
+        billingPlanId = null;
+        subscriptionId = null;
+
+        await CreateTenantAsync();
+        if (errorMessage is not null) return;
+
+        await CreatePlanAsync();
+        if (errorMessage is not null) return;
+
+        await CreateTenantUserAsync();
+        if (errorMessage is not null) return;
+
+        await SubscribeTenantAsync();
+        if (errorMessage is not null) return;
+
+        await GetCurrentSubscriptionAsync();
+    }
+
+    private async Task CreateTenantAsync()
+    {
+        await ExecuteAsync(
+            "Criar tenant",
+            async client =>
+            {
+                var response = await client.PostAsJsonAsync(
+                    "/api/tenants",
+                    new
+                    {
+                        name = tenantName,
+                        slug = tenantSlug
+                    });
+
+                var body = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var payload = JsonDocument.Parse(body);
+                    tenantId = payload.RootElement.GetProperty("tenantId").GetGuid();
+                }
+
+                return new StepResponse("Criar tenant", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
+    private async Task CreatePlanAsync()
+    {
+        await ExecuteAsync(
+            "Criar plano",
+            async client =>
+            {
+                var response = await client.PostAsJsonAsync(
+                    "/api/plans",
+                    new
+                    {
+                        code = planCode,
+                        name = planName,
+                        monthlyAmount,
+                        currency
+                    });
+
+                var body = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var payload = JsonDocument.Parse(body);
+                    billingPlanId = payload.RootElement.GetProperty("billingPlanId").GetGuid();
+                }
+
+                return new StepResponse("Criar plano", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
+    private async Task CreateTenantUserAsync()
+    {
+        if (tenantId is null)
+        {
+            errorMessage = "Crie o tenant antes de criar o usuario.";
+            return;
+        }
+
+        await ExecuteAsync(
+            "Criar usuario",
+            async client =>
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    $"/api/tenants/{tenantId}/users");
+
+                request.Headers.Add("X-Tenant-Id", tenantId.Value.ToString());
+                request.Content = JsonContent.Create(
+                    new
+                    {
+                        email = userEmail,
+                        displayName,
+                        role = "owner"
+                    });
+
+                var response = await client.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+
+                return new StepResponse("Criar usuario", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
+    private async Task SubscribeTenantAsync()
+    {
+        if (tenantId is null || billingPlanId is null)
+        {
+            errorMessage = "Crie o tenant e o plano antes de assinar.";
+            return;
+        }
+
+        await ExecuteAsync(
+            "Assinar plano",
+            async client =>
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    $"/api/tenants/{tenantId}/subscriptions");
+
+                request.Headers.Add("X-Tenant-Id", tenantId.Value.ToString());
+                request.Content = JsonContent.Create(
+                    new
+                    {
+                        billingPlanId
+                    });
+
+                var response = await client.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var payload = JsonDocument.Parse(body);
+                    subscriptionId = payload.RootElement.GetProperty("subscriptionId").GetGuid();
+                }
+
+                return new StepResponse("Assinar plano", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
+    private async Task GetCurrentSubscriptionAsync()
+    {
+        if (tenantId is null)
+        {
+            errorMessage = "Crie o tenant antes de consultar a assinatura.";
+            return;
+        }
+
+        await ExecuteAsync(
+            "Consultar assinatura",
+            async client =>
+            {
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"/api/tenants/{tenantId}/subscriptions/current");
+
+                request.Headers.Add("X-Tenant-Id", tenantId.Value.ToString());
+
+                var response = await client.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+
+                return new StepResponse("Consultar assinatura", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
+    private async Task ExecuteAsync(string step, Func<HttpClient, Task<StepResponse>> work)
+    {
+        isBusy = true;
+        errorMessage = null;
+
+        try
+        {
+            using var client = NewClient();
+            var response = await work(client);
+            responses.Add(response);
+
+            if (response.StatusCode >= 400)
+            {
+                errorMessage = $"A etapa '{step}' retornou HTTP {response.StatusCode}. Veja o payload ao lado.";
+            }
+        }
+        catch (Exception exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private HttpClient NewClient()
+    {
+        return new HttpClient
+        {
+            BaseAddress = new Uri(Navigation.BaseUri)
+        };
+    }
+
+    private static string Pretty(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return "<empty>";
+        }
+
+        using var document = JsonDocument.Parse(body);
+        return JsonSerializer.Serialize(document, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private sealed record StepResponse(string Step, int StatusCode, string Body);
+}
