@@ -66,6 +66,27 @@ Existe uma area Blazor local para estudo em runtime:
 Ela nao muda o objetivo original do projeto nem o transforma em front publico. Ela existe para
 ajudar a visualizar as chamadas reais do fluxo e os payloads devolvidos pela API.
 
+## Demo Guiada
+
+Se a sua meta for entender o projeto rapidamente, use este roteiro:
+
+1. suba o PostgreSQL com `docker compose up -d`;
+2. aplique o schema com `dotnet tool restore` e `dotnet tool run dotnet-ef database update ...`;
+3. suba a API com `dotnet run --project src/TenantBilling.Api/TenantBilling.Api.csproj`;
+4. abra `http://localhost:5066/lab`;
+5. clique em `Rodar fluxo completo`;
+6. clique em `Testar violacao entre tenants`.
+
+O que observar:
+
+- o caminho feliz cria tenant, plano, usuario e assinatura;
+- os payloads mostram os IDs que amarram o fluxo;
+- a consulta da assinatura devolve snapshot do plano;
+- o teste de violacao devolve `403 Tenant Boundary Violation`.
+
+Se voce vier do frontend, esse eh o melhor ponto de entrada. Ele deixa visivel o comportamento real
+das rotas antes de voce mergulhar nas camadas internas.
+
 ## Como Rodar
 
 Suba o PostgreSQL local:
@@ -104,6 +125,44 @@ http://localhost:5066/lab
 ```powershell
 dotnet test TenantBillingApi.sln
 ```
+
+## Como Estudar Este Projeto
+
+Use esta ordem de leitura:
+
+1. `README.md`
+2. `PROJECT_VISION.md`
+3. `docs/adr/ADR-0001-project-vision-as-source-of-truth.md`
+4. `docs/adr/ADR-0002-shared-database-with-tenant-boundary.md`
+5. `docs/adr/ADR-0003-use-ef-core-for-aggregate-persistence-and-migrations.md`
+6. `docs/adr/ADR-0004-persist-audit-log-as-append-only-records.md`
+7. `docs/runtime-smoke-2026-07-09.md`
+8. `docs/study-guide.md`
+9. `src/TenantBilling.Api/Program.cs`
+10. `src/TenantBilling.Api/Tenancy/TenantRequestContextMiddleware.cs`
+11. `src/TenantBilling.Api/Endpoints/`
+12. `src/TenantBilling.Application/`
+13. `src/TenantBilling.Domain/`
+14. `src/TenantBilling.Infrastructure/Persistence/`
+
+Leitura esperada por fase:
+
+- primeiro, entender o que o laboratorio quer provar;
+- depois, ver o fluxo rodando no `/lab`;
+- depois, seguir a request da API ate os use cases;
+- por fim, entender como o modelo foi mapeado para banco.
+
+Se voce tentar estudar o repositorio inteiro em ordem alfabetica, o custo cognitivo sobe sem ganho.
+Este projeto fica mais claro quando voce segue o fluxo de fora para dentro.
+
+## O Que Vale Mostrar Em Entrevista
+
+- o `/lab` mostra o sistema funcionando sem transformar o projeto em um produto com front publico;
+- o `X-Tenant-Id` deixa explicito onde comeca o tenant scope na borda HTTP;
+- `TenantBoundary.RequireAccess(...)` mostra que o isolamento nao ficou escondido apenas no banco;
+- a assinatura persiste `SubscriptionPlanSnapshot`, o que preserva historico de billing;
+- o audit log append-only registra eventos relevantes sem sobrescrever historia;
+- o projeto tem ADR, journal e rastreabilidade suficiente para voce defender decisoes com contexto.
 
 ## Exemplo de Uso
 
