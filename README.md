@@ -214,6 +214,7 @@ README.md
 
 - `docs/study-guide.md`
 - `docs/runtime-smoke-2026-07-09.md`
+- `docs/blazor-flow-smoke-2026-07-10.md`
 
 ## Status
 
