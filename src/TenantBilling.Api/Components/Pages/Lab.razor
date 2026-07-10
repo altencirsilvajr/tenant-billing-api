@@ -66,6 +66,7 @@
             <button class="primary-button" @onclick="CreateTenantUserAsync" disabled="@isBusy">3. Criar usuario</button>
             <button class="primary-button" @onclick="SubscribeTenantAsync" disabled="@isBusy">4. Assinar plano</button>
             <button class="primary-button" @onclick="GetCurrentSubscriptionAsync" disabled="@isBusy">5. Consultar assinatura</button>
+            <button class="secondary-button" @onclick="TestCrossTenantAccessAsync" disabled="@isBusy">6. Testar violacao entre tenants</button>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(errorMessage))
@@ -288,6 +289,33 @@
             });
     }
 
+    private async Task TestCrossTenantAccessAsync()
+    {
+        if (tenantId is null)
+        {
+            errorMessage = "Crie o tenant antes de testar violacao entre tenants.";
+            return;
+        }
+
+        await ExecuteAsync(
+            "Testar violacao entre tenants",
+            async client =>
+            {
+                var foreignTenantId = await CreateIsolatedTenantAsync(client);
+
+                using var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"/api/tenants/{tenantId}/subscriptions/current");
+
+                request.Headers.Add("X-Tenant-Id", foreignTenantId.ToString());
+
+                var response = await client.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+
+                return new StepResponse("Testar violacao entre tenants", (int)response.StatusCode, Pretty(body));
+            });
+    }
+
     private async Task ExecuteAsync(string step, Func<HttpClient, Task<StepResponse>> work)
     {
         isBusy = true;
@@ -322,6 +350,24 @@
         };
     }
 
+    private static async Task<Guid> CreateIsolatedTenantAsync(HttpClient client)
+    {
+        var nonce = Guid.NewGuid().ToString("N")[..8];
+        var response = await client.PostAsJsonAsync(
+            "/api/tenants",
+            new
+            {
+                name = $"Boundary Probe {nonce}",
+                slug = $"boundary-probe-{nonce}"
+            });
+
+        var body = await response.Content.ReadAsStringAsync();
+        response.EnsureSuccessStatusCode();
+
+        var payload = JsonDocument.Parse(body);
+        return payload.RootElement.GetProperty("tenantId").GetGuid();
+    }
+
     private static string Pretty(string body)
     {
         if (string.IsNullOrWhiteSpace(body))
@@ -329,8 +375,15 @@
             return "<empty>";
         }
 
-        using var document = JsonDocument.Parse(body);
-        return JsonSerializer.Serialize(document, new JsonSerializerOptions { WriteIndented = true });
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return JsonSerializer.Serialize(document, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return body;
+        }
     }
 
     private sealed record StepResponse(string Step, int StatusCode, string Body);

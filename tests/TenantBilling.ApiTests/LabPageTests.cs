@@ -16,5 +16,6 @@ public sealed class LabPageTests
         response.EnsureSuccessStatusCode();
         Assert.Contains("Executar o fluxo do tenant billing visualmente", body);
         Assert.Contains("Rodar fluxo completo", body);
+        Assert.Contains("Testar violacao entre tenants", body);
     }
 }
