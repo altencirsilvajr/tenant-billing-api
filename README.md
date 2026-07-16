@@ -108,6 +108,12 @@ http://localhost:5066/swagger
 
 O contrato bruto continua disponível em `http://localhost:5066/openapi/v1.json`.
 
+Para parar a API e o PostgreSQL, preservando o volume local do banco:
+
+```powershell
+./scripts/stop-local.ps1
+```
+
 Laboratorio visual:
 
 ```text
