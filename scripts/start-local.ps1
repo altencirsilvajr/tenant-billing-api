@@ -27,7 +27,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar as migrations.' }
 
     Write-Host '[4/4] Iniciando API...' -ForegroundColor Cyan
-    $apiProcess = Start-Process -FilePath $dotnet -ArgumentList @('run', '--project', $apiProject) -WorkingDirectory $repoRoot -PassThru
+    $apiProcess = Start-Process -FilePath $dotnet -ArgumentList @('run', '--project', $apiProject) -WorkingDirectory $repoRoot -NoNewWindow -PassThru
     $healthUri = 'http://localhost:5066/api/health'
     $ready = $false
     for ($attempt = 1; $attempt -le 30; $attempt++) {
