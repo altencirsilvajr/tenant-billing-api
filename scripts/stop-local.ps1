@@ -14,6 +14,15 @@ try {
             Write-Host "Processo $processId encerrado."
         }
     }
+    $apiProcesses = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match 'TenantBilling.Api' } |
+        Select-Object -ExpandProperty ProcessId -Unique
+    foreach ($processId in $apiProcesses) {
+        if ($processId -and $processId -ne $PID) {
+            Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+            Write-Host "Processo auxiliar $processId encerrado."
+        }
+    }
     if (-not $processIds) { Write-Host 'Nenhuma API local encontrada.' -ForegroundColor DarkGray }
 
     Write-Host '[2/2] Parando PostgreSQL...' -ForegroundColor Cyan
