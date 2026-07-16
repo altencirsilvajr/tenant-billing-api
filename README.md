@@ -70,12 +70,10 @@ ajudar a visualizar as chamadas reais do fluxo e os payloads devolvidos pela API
 
 Se a sua meta for entender o projeto rapidamente, use este roteiro:
 
-1. suba o PostgreSQL com `docker compose up -d`;
-2. aplique o schema com `dotnet tool restore` e `dotnet tool run dotnet-ef database update ...`;
-3. suba a API com `dotnet run --project src/TenantBilling.Api/TenantBilling.Api.csproj`;
-4. abra `http://localhost:5066/lab`;
-5. clique em `Rodar fluxo completo`;
-6. clique em `Testar violacao entre tenants`.
+1. execute `./scripts/start-local.ps1`;
+2. abra `http://localhost:5066/lab`;
+3. clique em `Rodar fluxo completo`;
+4. clique em `Testar violacao entre tenants`.
 
 O que observar:
 
@@ -89,30 +87,26 @@ das rotas antes de voce mergulhar nas camadas internas.
 
 ## Como Rodar
 
-Suba o PostgreSQL local:
+O comando recomendado sobe PostgreSQL, restaura a ferramenta EF, aplica migrations, inicia a API e
+imprime os links de estudo:
 
 ```powershell
-docker compose up -d
+./scripts/start-local.ps1
 ```
 
-Restaure a ferramenta de migration e aplique o schema:
+Para abrir o lab e o Swagger automaticamente:
 
 ```powershell
-dotnet tool restore
-dotnet tool run dotnet-ef database update --project src/TenantBilling.Infrastructure/TenantBilling.Infrastructure.csproj --startup-project src/TenantBilling.Api/TenantBilling.Api.csproj
+./scripts/start-local.ps1 -OpenBrowser
 ```
 
-Suba a API:
-
-```powershell
-dotnet run --project src/TenantBilling.Api/TenantBilling.Api.csproj
-```
-
-OpenAPI em desenvolvimento:
+Swagger UI em desenvolvimento:
 
 ```text
-http://localhost:5066/openapi/v1.json
+http://localhost:5066/swagger
 ```
+
+O contrato bruto continua disponível em `http://localhost:5066/openapi/v1.json`.
 
 Laboratorio visual:
 
