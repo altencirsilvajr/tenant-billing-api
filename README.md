@@ -7,13 +7,14 @@ um SaaS gigante.
 
 ## Stack
 
-- .NET 9 / `net9.0`
+- .NET 9 / `net9.0` (SDK pinado em `global.json`: `9.0.315`)
 - ASP.NET Core Minimal APIs
-- Blazor local-only para estudo visual do fluxo
-- EF Core
-- PostgreSQL
+- Blazor Interactive Server local-only em `/lab` para estudo visual do fluxo
+- EF Core + migrations
+- PostgreSQL 17 via Docker Compose
 - xUnit
 - `WebApplicationFactory` + SQLite para testes de integracao
+- OpenAPI nativo (`/openapi/v1.json`) + Swagger UI (`/swagger`) em Development
 
 ## Escopo
 
@@ -53,6 +54,11 @@ um SaaS gigante.
 4. `POST /api/tenants/{tenantId}/subscriptions`
 5. `GET /api/tenants/{tenantId}/subscriptions/current`
 
+Endpoints auxiliares:
+
+- `GET /` — info basica do servico
+- `GET /api/health` — health check usado pelos scripts locais
+
 Endpoints tenant-scoped exigem o header `X-Tenant-Id` com o mesmo `tenantId` da rota.
 
 ## Laboratorio Visual
@@ -64,13 +70,14 @@ Existe uma area Blazor local para estudo em runtime:
 ```
 
 Ela nao muda o objetivo original do projeto nem o transforma em front publico. Ela existe para
-ajudar a visualizar as chamadas reais do fluxo e os payloads devolvidos pela API.
+ajudar a visualizar as chamadas reais do fluxo e os payloads devolvidos pela API, incluindo a acao
+de violacao cruzada entre tenants (`403 Tenant Boundary Violation`).
 
 ## Demo Guiada
 
 Se a sua meta for entender o projeto rapidamente, use este roteiro:
 
-1. execute `./scripts/start-local.ps1`;
+1. suba o ambiente local com o script da sua plataforma;
 2. abra `http://localhost:5066/lab`;
 3. clique em `Rodar fluxo completo`;
 4. clique em `Testar violacao entre tenants`.
@@ -87,26 +94,44 @@ das rotas antes de voce mergulhar nas camadas internas.
 
 ## Como Rodar
 
+Pre-requisitos:
+
+- .NET SDK 9 (`9.0.315` ou compativel com o `rollForward` do `global.json`);
+- Docker com daemon em execucao;
+- PowerShell (Windows) ou Bash (macOS/Linux).
+
 O comando recomendado sobe PostgreSQL, restaura a ferramenta EF, aplica migrations, inicia a API e
-imprime os links de estudo:
+imprime os links de estudo.
+
+### Windows (PowerShell)
+
+A API fica em foreground no terminal atual:
 
 ```powershell
 ./scripts/start-local.ps1
-```
-
-Para abrir o lab e o Swagger automaticamente:
-
-```powershell
 ./scripts/start-local.ps1 -OpenBrowser
 ```
 
-Swagger UI em desenvolvimento:
+### macOS / Linux (Bash)
 
-```text
-http://localhost:5066/swagger
+A API sobe em background, com PID em `.tenant-billing-api.pid` e logs em
+`.tenant-billing-api.log`:
+
+```bash
+./scripts/start-local.sh
+./scripts/start-local.sh --open-browser
 ```
 
-O contrato bruto continua disponível em `http://localhost:5066/openapi/v1.json`.
+Links uteis apos o start:
+
+```text
+http://localhost:5066/lab
+http://localhost:5066/swagger
+http://localhost:5066/openapi/v1.json
+```
+
+A Swagger UI em Development aponta para o documento unico gerado por
+`Microsoft.AspNetCore.OpenApi` em `/openapi/v1.json`.
 
 Para parar a API e o PostgreSQL, preservando o volume local do banco:
 
@@ -114,15 +139,13 @@ Para parar a API e o PostgreSQL, preservando o volume local do banco:
 ./scripts/stop-local.ps1
 ```
 
-Laboratorio visual:
-
-```text
-http://localhost:5066/lab
+```bash
+./scripts/stop-local.sh
 ```
 
 ## Como Testar
 
-```powershell
+```bash
 dotnet test TenantBillingApi.sln
 ```
 
@@ -137,13 +160,14 @@ Use esta ordem de leitura:
 5. `docs/adr/ADR-0003-use-ef-core-for-aggregate-persistence-and-migrations.md`
 6. `docs/adr/ADR-0004-persist-audit-log-as-append-only-records.md`
 7. `docs/runtime-smoke-2026-07-09.md`
-8. `docs/study-guide.md`
-9. `src/TenantBilling.Api/Program.cs`
-10. `src/TenantBilling.Api/Tenancy/TenantRequestContextMiddleware.cs`
-11. `src/TenantBilling.Api/Endpoints/`
-12. `src/TenantBilling.Application/`
-13. `src/TenantBilling.Domain/`
-14. `src/TenantBilling.Infrastructure/Persistence/`
+8. `docs/blazor-flow-smoke-2026-07-10.md`
+9. `docs/study-guide.md`
+10. `src/TenantBilling.Api/Program.cs`
+11. `src/TenantBilling.Api/Tenancy/TenantRequestContextMiddleware.cs`
+12. `src/TenantBilling.Api/Endpoints/`
+13. `src/TenantBilling.Application/`
+14. `src/TenantBilling.Domain/`
+15. `src/TenantBilling.Infrastructure/Persistence/`
 
 Leitura esperada por fase:
 
@@ -168,11 +192,23 @@ Este projeto fica mais claro quando voce segue o fluxo de fora para dentro.
 
 Criar tenant:
 
+```bash
+curl -s -X POST http://localhost:5066/api/tenants \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Acme","slug":"acme"}'
+```
+
 ```powershell
 $tenant = Invoke-RestMethod -Method Post -Uri http://localhost:5066/api/tenants -ContentType 'application/json' -Body '{"name":"Acme","slug":"acme"}'
 ```
 
 Criar plano:
+
+```bash
+curl -s -X POST http://localhost:5066/api/plans \
+  -H 'Content-Type: application/json' \
+  -d '{"code":"starter","name":"Starter","monthlyAmount":49.90,"currency":"BRL"}'
+```
 
 ```powershell
 $plan = Invoke-RestMethod -Method Post -Uri http://localhost:5066/api/plans -ContentType 'application/json' -Body '{"code":"starter","name":"Starter","monthlyAmount":49.90,"currency":"BRL"}'
@@ -180,34 +216,55 @@ $plan = Invoke-RestMethod -Method Post -Uri http://localhost:5066/api/plans -Con
 
 Criar usuario dentro do tenant:
 
+```bash
+curl -s -X POST "http://localhost:5066/api/tenants/$TENANT_ID/users" \
+  -H "X-Tenant-Id: $TENANT_ID" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"owner@acme.io","displayName":"Acme Owner","role":"owner"}'
+```
+
 ```powershell
 Invoke-RestMethod -Method Post -Uri "http://localhost:5066/api/tenants/$($tenant.tenantId)/users" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body '{"email":"owner@acme.io","displayName":"Acme Owner","role":"owner"}'
 ```
 
 Assinar plano:
 
+```bash
+curl -s -X POST "http://localhost:5066/api/tenants/$TENANT_ID/subscriptions" \
+  -H "X-Tenant-Id: $TENANT_ID" \
+  -H 'Content-Type: application/json' \
+  -d "{\"billingPlanId\":\"$PLAN_ID\"}"
+```
+
 ```powershell
 Invoke-RestMethod -Method Post -Uri "http://localhost:5066/api/tenants/$($tenant.tenantId)/subscriptions" -Headers @{ 'X-Tenant-Id' = $tenant.tenantId } -ContentType 'application/json' -Body "{`"billingPlanId`":`"$($plan.billingPlanId)`"}"
 ```
 
-## Estrutura Planejada
+## Estrutura
 
 ```text
 src/
-  TenantBilling.Api/
-  TenantBilling.Application/
-  TenantBilling.Domain/
-  TenantBilling.Infrastructure/
+  TenantBilling.Api/              # Minimal APIs, middleware de tenant, Blazor /lab
+  TenantBilling.Application/      # use cases, TenantBoundary, auditoria
+  TenantBilling.Domain/           # agregados e invariantes
+  TenantBilling.Infrastructure/   # EF Core, PostgreSQL, migrations
 tests/
   TenantBilling.ApiTests/
   TenantBilling.ApplicationTests/
   TenantBilling.DomainTests/
   TenantBilling.ArchitectureTests/
+scripts/
+  start-local.ps1 / start-local.sh
+  stop-local.ps1 / stop-local.sh
 docs/
   adr/
+  study-guide.md
+  runtime-smoke-2026-07-09.md
+  blazor-flow-smoke-2026-07-10.md
 journal/
 PROJECT_VISION.md
 README.md
+docker-compose.yml
 ```
 
 ## Guia de Estudo
@@ -218,4 +275,6 @@ README.md
 
 ## Status
 
-Fluxo vertical entregue, testes verdes e historico guiado por commit history.
+Fluxo vertical entregue, `/lab` com caminho feliz e violacao cross-tenant, scripts locais para
+Windows e macOS/Linux, contrato OpenAPI unico + Swagger UI, testes verdes e historico guiado por
+commit + journal.

@@ -101,6 +101,7 @@ StyleCopReport.xml
 *.vssscc
 .builds
 *.pidb
+.tenant-billing-api.pid
 *.svclog
 *.scc
 
